@@ -1495,6 +1495,19 @@ html{scroll-behavior:smooth}
 .lightbox-media .art-window>img{max-height:none!important}
 @media(max-width:520px){.new-gallery-work .gallery-overlay{padding:16px}.art-presentation{padding:24px}.art-frame{border-width:4px}.new-gallery-work::after{font-size:.5rem}}
 
+
+/* Share release: direct deep links, native share and copy fallback. */
+.release-share-panel{margin-top:20px;padding-top:15px;border-top:1px solid var(--line)}
+.release-share-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.release-share-button{appearance:none;display:inline-flex;align-items:center;justify-content:center;min-width:0;min-height:44px;padding:8px 7px;border:1px solid var(--gold2);border-radius:var(--radius);background:rgba(211,170,80,.09);color:var(--gold3);font:inherit;font-size:.66rem;font-weight:800;letter-spacing:.065em;text-align:center;line-height:1.35;cursor:pointer;transition:background .18s ease,color .18s ease}
+.release-share-button:hover,.release-share-button:focus-visible{background:var(--gold2);color:var(--bg)}
+.release-share-button:focus-visible,.release-share-url:focus-visible{outline:2px solid var(--gold3);outline-offset:3px}
+.release-share-feedback{margin:0;color:var(--gold3);font-size:.76rem;line-height:1.5;overflow-wrap:anywhere}
+.release-share-feedback:not(:empty){margin-top:10px}
+.release-share-url{display:block;width:100%;min-width:0;margin-top:9px;padding:10px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel2);color:var(--text);font:inherit;font-size:.78rem}
+.release-share-url[hidden]{display:none}
+@media(max-width:350px){.release-share-actions{grid-template-columns:minmax(0,1fr)}}
+
 /* New Year releases: three equally sized cards, own midnight countdowns. */
 @media(min-width:1100px){
  #releases .december-release-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -2691,6 +2704,102 @@ Your browser does not support this video.
     media.addEventListener('play',() => {
       document.querySelectorAll('video,audio').forEach(other => {if (other !== media) other.pause();});
     });
+  });
+})();
+
+
+/* Give every release card its own permanent link and mobile share action. */
+(() => {
+  const publicHome = 'https://ramiro8978music.com/';
+  document.querySelectorAll('.december-release[id][data-release-at]').forEach(card => {
+    const heading = card.querySelector('h3');
+    if (!heading || card.querySelector('.release-share-panel')) return;
+    const title = heading.textContent.trim();
+    const url = new URL(publicHome);
+    url.hash = card.id;
+    const link = url.href;
+
+    const panel = document.createElement('div');
+    panel.className = 'release-share-panel';
+    const actions = document.createElement('div');
+    actions.className = 'release-share-actions';
+
+    const share = document.createElement('button');
+    share.type = 'button';
+    share.className = 'release-share-button';
+    share.textContent = 'SHARE RELEASE';
+    share.setAttribute('aria-label', 'Share ' + title + ' release');
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.className = 'release-share-button';
+    copy.textContent = 'COPY LINK';
+    copy.setAttribute('aria-label', 'Copy ' + title + ' release link');
+
+    const feedback = document.createElement('p');
+    feedback.className = 'release-share-feedback';
+    feedback.setAttribute('role', 'status');
+    feedback.setAttribute('aria-live', 'polite');
+    const manual = document.createElement('input');
+    manual.type = 'url';
+    manual.className = 'release-share-url';
+    manual.readOnly = true;
+    manual.value = link;
+    manual.hidden = true;
+    manual.setAttribute('aria-label', title + ' release link — select and copy');
+
+    function clearFeedback() {
+      feedback.textContent = '';
+      manual.hidden = true;
+    }
+
+    async function copyLink() {
+      clearFeedback();
+      try {
+        if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') throw new Error('Clipboard unavailable');
+        await navigator.clipboard.writeText(link);
+        feedback.textContent = 'Release link copied.';
+        return;
+      } catch (_) {
+        // Older browsers and some in-app browsers block the Clipboard API.
+        manual.hidden = false;
+        manual.focus();
+        manual.select();
+        manual.setSelectionRange(0, manual.value.length);
+        let copied = false;
+        try { copied = document.execCommand('copy'); } catch (_) {}
+        if (copied) {
+          manual.hidden = true;
+          copy.focus();
+          feedback.textContent = 'Release link copied.';
+        } else {
+          feedback.textContent = 'Select and copy the link below.';
+        }
+      }
+    }
+
+    share.addEventListener('click', async () => {
+      clearFeedback();
+      const upcoming = Date.now() < Date.parse(card.dataset.releaseAt);
+      const data = {
+        title: title + ' | ramiro_8978',
+        text: title + ' — ramiro_8978. ' + (upcoming ? 'Live countdown & song teaser.' : 'Song teaser & release details.'),
+        url: link
+      };
+      try {
+        if (typeof navigator.share === 'function' &&
+            (typeof navigator.canShare !== 'function' || navigator.canShare(data))) {
+          await navigator.share(data);
+          return;
+        }
+      } catch (error) {
+        if (error && error.name === 'AbortError') return;
+      }
+      await copyLink();
+    });
+    copy.addEventListener('click', copyLink);
+    actions.append(share, copy);
+    panel.append(actions, feedback, manual);
+    card.append(panel);
   });
 })();
 
